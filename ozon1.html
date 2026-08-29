@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ozon Mini</title>
+    <!-- Firebase SDKs (compat) -->
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+    <style>
+        :root {
+            --ozon-blue: #005BFF;
+            --ozon-blue-hover: #0047cc;
+            --background: #f5f5f5;
+            --card-bg: #ffffff;
+            --text-primary: #001a34;
+            --text-secondary: #6b7a8a;
+            --border-radius: 12px;
+            --shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+        }
+        body {
+            background: var(--background);
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+        #app {
+            width: 100%;
+            max-width: 480px;
+            min-height: 100vh;
+            background: var(--background);
+            position: relative;
+            padding-bottom: 70px; /* space for bottom nav */
+        }
+        .view {
+            display: none;
+            padding: 16px;
+            animation: fadeIn 0.2s ease;
+        }
+        .view.active {
+            display: block;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Login page */
+        #view-login {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 90vh;
+            padding: 20px;
+        }
+        .login-container {
+            width: 100%;
+            max-width: 360px;
+            background: var(--card-bg);
+            padding: 32px 24px;
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow);
+        }
+        .login-title {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+            text-align: center;
+        }
+        .login-subtitle {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 24px;
+            text-align: center;
+        }
+        .form-group {
+            margin-bottom: 16px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+        .form-group input {
+            width: 100%;
+            padding: 12px 14px;
+            border: 1px solid #d5dbe0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border 0.2s;
+        }
+        .form-group input:focus {
+            outline: none;
+            border-color: var(--ozon-blue);
+        }
+        .btn {
+            display: inline-block;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+            transition: background 0.2s, transform 0.1s;
+            width: 100%;
+        }
+        .btn:active {
+            transform: scale(0.98);
+        }
+        .btn-primary {
+            background: var(--ozon-blue);
+            color: white;
+        }
+        .btn-primary:hover {
+            background: var(--ozon-blue-hover);
+        }
+        .btn-secondary {
+            background: #eef2f5;
+            color: var(--text-primary);
+            margin-top: 8px;
+        }
+        .btn-secondary:hover {
+            background: #e0e7ed;
+        }
+        .error-message {
+            color: #d32f2f;
+            font-size: 14px;
+            margin-top: 12px;
+            text-align: center;
+            min-height: 20px;
+        }
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(0,0,0,0.1);
+            border-radius: 50%;
+            border-top-color: var(--ozon-blue);
+            animation: spin 0.8s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .loading-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255,255,255,0.8);
+            z-index: 999;
+            justify-content: center;
+            align-items: center;
+        }
+        .loading-overlay.active {
+            display: flex;
+        }
+
+        /* Header */
+        .app-header {
+            background: white;
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .app-logo {
+            font-weight: 700;
+            font-size: 20px;
+            color: var(--ozon-blue);
+            letter-spacing: -0.5px;
+        }
+        .logout-btn-sm {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        /* Product grid */
+        .products-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 12px;
+            margin-top: 12px;
+        }
+        .product-card {
+            background: var(--card-bg);
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow);
+            overflow: hidden;
+            transition: transform 0.2s, box-shadow 0.2s;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+        }
+        .product-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.1);
+        }
+        .product-image {
+            width: 100%;
+            height: 140px;
+            background: #f0f3f5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 48px;
+            color: #b0bec5;
+        }
+        .product-info {
+            padding: 10px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+        .product-name {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-primary);
+            margin-bottom: 6px;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            line-height: 1.3;
+        }
+        .product-rating {
+            font-size: 12px;
+            color: #ffb100;
+            margin-bottom: 6px;
+        }
+        .product-price {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-top: auto;
+        }
+        .product-actions {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 8px;
+        }
+        .icon-btn {
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 4px;
+            border-radius: 50%;
+            transition: background 0.2s;
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .icon-btn:hover {
+            background: #f0f3f5;
+        }
+        .icon-btn.active {
+            color: var(--ozon-blue);
+        }
+        .icon-btn.favorite-active {
+            color: #ff4d4f;
+        }
+
+        /* Cart & Favorites lists */
+        .list-item {
+            background: white;
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow);
+            padding: 12px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .list-item-image {
+            width: 60px;
+            height: 60px;
+            background: #f0f3f5;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            color: #b0bec5;
+            flex-shrink: 0;
+        }
+        .list-item-details {
+            flex: 1;
+        }
+        .list-item-name {
+            font-weight: 500;
+            font-size: 14px;
+            margin-bottom: 4px;
+            color: var(--text-primary);
+        }
+        .list-item-price {
+            font-weight: 700;
+            color: var(--text-primary);
+            font-size: 15px;
+        }
+        .quantity-control {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .qty-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 1px solid #d5dbe0;
+            background: white;
+            font-size: 16px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .qty-btn:hover {
+            background: #f0f3f5;
+        }
+        .qty-value {
+            font-weight: 600;
+            min-width: 20px;
+            text-align: center;
+        }
+        .remove-btn {
+            background: none;
+            border: none;
+            color: #ff4d4f;
+            font-size: 18px;
+            cursor: pointer;
+            padding: 4px;
+        }
+
+        /* Cart total */
+        .cart-total {
+            background: white;
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow);
+            padding: 16px;
+            margin-top: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: 600;
+            font-size: 16px;
+        }
+        .total-price {
+            color: var(--ozon-blue);
+            font-size: 20px;
+        }
+
+        /* Profile */
+        .profile-container {
+            background: white;
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow);
+            padding: 20px;
+            text-align: center;
+        }
+        .profile-email {
+            font-size: 18px;
+            margin-bottom: 16px;
+            color: var(--text-primary);
+        }
+
+        /* Bottom navigation */
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            max-width: 480px;
+            margin: 0 auto;
+            background: white;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            height: 60px;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+            z-index: 20;
+        }
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            padding: 4px 8px;
+            border-radius: 8px;
+            transition: color 0.2s, background 0.2s;
+            flex: 1;
+            height: 100%;
+        }
+        .nav-item .nav-icon {
+            font-size: 20px;
+            margin-bottom: 2px;
+        }
+        .nav-item.active {
+            color: var(--ozon-blue);
+            background: #f0f7ff;
+        }
+        .nav-item:hover {
+            color: var(--ozon-blue);
+        }
+
+        /* Utility */
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--text-secondary);
+        }
+        .section-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 12px;
+        }
+        @media (max-width: 480px) {
+            .products-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- Loading overlay -->
+        <div id="loadingOverlay" class="loading-overlay">
+            <div class="spinner"></div>
+            <span>Загрузка...</span>
+        </div>
+
+        <!-- Login View -->
+        <div id="view-login" class="view">
+            <div class="login-container">
+                <div class="login-title">Ozon Mini</div>
+                <div class="login-subtitle">Войдите или зарегистрируйтесь</div>
+                <form id="authForm">
+                    <div class="form-group">
+                        <label for="email">Email</label>
+                        <input type="email" id="email" required placeholder="example@mail.com">
+                    </div>
+                    <div class="form-group">
+                        <label for="password">Пароль</label>
+                        <input type="password" id="password" required placeholder="Минимум 6 символов" minlength="6">
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="loginBtn">Войти</button>
+                    <button type="button" class="btn btn-secondary" id="registerBtn">Создать аккаунт</button>
+                </form>
+                <div id="authError" class="error-message"></div>
+            </div>
+        </div>
+
+        <!-- Main Header (shared across authenticated views) -->
+        <header class="app-header" id="mainHeader" style="display:none;">
+            <span class="app-logo">Ozon Mini</span>
+            <button class="logout-btn-sm" id="logoutBtnSm">Выйти</button>
+        </header>
+
+        <!-- Main Catalog View -->
+        <div id="view-main" class="view">
+            <h2 class="section-title">Каталог товаров</h2>
+            <div id="productsGrid" class="products-grid"></div>
+        </div>
+
+        <!-- Cart View -->
+        <div id="view-cart" class="view">
+            <h2 class="section-title">Корзина</h2>
+            <div id="cartList"></div>
+            <div id="cartTotal" class="cart-total" style="display:none;">
+                <span>Итого:</span>
+                <span class="total-price" id="totalPrice">0 ₽</span>
+            </div>
+        </div>
+
+        <!-- Favorites View -->
+        <div id="view-favorites" class="view">
+            <h2 class="section-title">Избранное</h2>
+            <div id="favoritesList"></div>
+        </div>
+
+        <!-- Profile View -->
+        <div id="view-profile" class="view">
+            <h2 class="section-title">Профиль</h2>
+            <div class="profile-container">
+                <div class="profile-email" id="profileEmail"></div>
+                <button class="btn btn-primary" id="logoutBtn">Выйти из аккаунта</button>
+            </div>
+        </div>
+
+        <!-- Bottom Navigation -->
+        <nav class="bottom-nav" id="bottomNav" style="display:none;">
+            <a href="#/main" class="nav-item" data-view="main">
+                <span class="nav-icon">🏠</span>
+                Главная
+            </a>
+            <a href="#/cart" class="nav-item" data-view="cart">
+                <span class="nav-icon">🛒</span>
+                Корзина
+            </a>
+            <a href="#/favorites" class="nav-item" data-view="favorites">
+                <span class="nav-icon">❤️</span>
+                Избранное
+            </a>
+            <a href="#/profile" class="nav-item" data-view="profile">
+                <span class="nav-icon">👤</span>
+                Профиль
+            </a>
+        </nav>
+    </div>
+
+    <script>
+        // ==================== FIREBASE CONFIG ====================
+        // ЗАМЕНИТЕ ЭТИ ЗНАЧЕНИЯ НА ДАННЫЕ ИЗ КОНСОЛИ FIREBASE
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_AUTH_DOMAIN",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_STORAGE_BUCKET",
+            messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+        // =========================================================
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        // ==================== PRODUCTS DATA ====================
+        // Для простоты товары хранятся локально, но вы можете переместить их в Firestore
+        const products = [
+            { id: 'p1', name: 'Смартфон X50 Pro 128GB', price: 24999, rating: 4.8, icon: '📱' },
+            { id: 'p2', name: 'Ноутбук UltraBook 14"', price: 54990, rating: 4.6, icon: '💻' },
+            { id: 'p3', name: 'Наушники Bluetooth ANC', price: 4990, rating: 4.7, icon: '🎧' },
+            { id: 'p4', name: 'Умные часы Fit 2', price: 7990, rating: 4.4, icon: '⌚' },
+            { id: 'p5', name: 'Планшет Tab 10.5"', price: 19990, rating: 4.5, icon: '📲' },
+            { id: 'p6', name: 'Кофемашина эспрессо', price: 15990, rating: 4.3, icon: '☕' },
+            { id: 'p7', name: 'Робот-пылесос CleanBot', price: 17990, rating: 4.6, icon: '🤖' },
+            { id: 'p8', name: 'Фен Dyson Supersonic', price: 29990, rating: 4.9, icon: '💨' },
+            { id: 'p9', name: 'Электрочайник Steel 1.7л', price: 2490, rating: 4.2, icon: '🫖' },
+            { id: 'p10', name: 'Микроволновка 20л', price: 5990, rating: 4.1, icon: '📦' },
+            { id: 'p11', name: 'Кроссовки беговые AirMax', price: 8990, rating: 4.7, icon: '👟' },
+            { id: 'p12', name: 'Куртка зимняя пуховая', price: 12990, rating: 4.5, icon: '🧥' },
+            { id: 'p13', name: 'Телевизор 50" 4K UHD', price: 32990, rating: 4.8, icon: '📺' },
+            { id: 'p14', name: 'Игровая консоль Pro', price: 44990, rating: 4.9, icon: '🎮' },
+            { id: 'p15', name: 'Фитнес-браслет Band 5', price: 2990, rating: 4.3, icon: '📿' }
+        ];
+
+        // ==================== STATE ====================
+        let currentUser = null;
+        let cartData = {};   // { productId: quantity }
+        let favData = {};    // { productId: true }
+        let cartUnsubscribe = null;
+        let favUnsubscribe = null;
+
+        // ==================== AUTH & ROUTING ====================
+        function showView(viewId) {
+            document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+            document.getElementById('view-' + viewId).classList.add('active');
+            // Update nav
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.toggle('active', item.dataset.view === viewId);
+            });
+            // Show/hide header and bottom nav
+            const isAuthenticated = currentUser !== null;
+            document.getElementById('mainHeader').style.display = isAuthenticated ? 'flex' : 'none';
+            document.getElementById('bottomNav').style.display = isAuthenticated ? 'flex' : 'none';
+        }
+
+        function handleRouting() {
+            const hash = location.hash || '#/main';
+            const route = hash.replace('#/', '');
+            if (!currentUser) {
+                showView('login');
+                return;
+            }
+            switch (route) {
+                case 'main':
+                    showView('main');
+                    renderProducts();
+                    break;
+                case 'cart':
+                    showView('cart');
+                    renderCart();
+                    break;
+                case 'favorites':
+                    showView('favorites');
+                    renderFavorites();
+                    break;
+                case 'profile':
+                    showView('profile');
+                    document.getElementById('profileEmail').textContent = currentUser.email;
+                    break;
+                default:
+                    showView('main');
+                    renderProducts();
+            }
+        }
+
+        window.addEventListener('hashchange', handleRouting);
+
+        // ==================== AUTH FUNCTIONS ====================
+        function showLoading(show) {
+            document.getElementById('loadingOverlay').classList.toggle('active', show);
+        }
+
+        function setAuthError(msg) {
+            document.getElementById('authError').textContent = msg || '';
+        }
+
+        document.getElementById('authForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('email').value.trim();
+            const password = document.getElementById('password').value;
+            setAuthError('');
+            if (!email || !password) {
+                setAuthError('Заполните все поля');
+                return;
+            }
+            showLoading(true);
+            try {
+                await auth.signInWithEmailAndPassword(email, password);
+                // onAuthStateChanged will handle redirect
+            } catch (error) {
+                setAuthError(error.message);
+            } finally {
+                showLoading(false);
+            }
+        });
+
+        document.getElementById('registerBtn').addEventListener('click', async () => {
+            const email = document.getElementById('email').value.trim();
+            const password = document.getElementById('password').value;
+            setAuthError('');
+            if (!email || !password) {
+                setAuthError('Заполните все поля');
+                return;
+            }
+            if (password.length < 6) {
+                setAuthError('Пароль должен быть не менее 6 символов');
+                return;
+            }
+            showLoading(true);
+            try {
+                await auth.createUserWithEmailAndPassword(email, password);
+                // onAuthStateChanged will handle redirect
+            } catch (error) {
+                setAuthError(error.message);
+            } finally {
+                showLoading(false);
+            }
+        });
+
+        function logout() {
+            showLoading(true);
+            auth.signOut().then(() => {
+                // onAuthStateChanged will handle
+            }).catch(error => {
+                console.error('Logout error:', error);
+                showLoading(false);
+            });
+        }
+
+        document.getElementById('logoutBtn').addEventListener('click', logout);
+        document.getElementById('logoutBtnSm').addEventListener('click', logout);
+
+        // ==================== FIRESTORE LISTENERS ====================
+        function setupFirestoreListeners(userId) {
+            // Unsubscribe previous
+            if (cartUnsubscribe) cartUnsubscribe();
+            if (favUnsubscribe) favUnsubscribe();
+
+            // Cart listener
+            cartUnsubscribe = db.collection('cart').doc(userId)
+                .onSnapshot((doc) => {
+                    if (doc.exists) {
+                        cartData = doc.data().items || {};
+                    } else {
+                        cartData = {};
+                        // Optionally create the document
+                        db.collection('cart').doc(userId).set({ items: {} }, { merge: true });
+                    }
+                    renderCart();
+                }, (error) => {
+                    console.error('Cart listener error:', error);
+                });
+
+            // Favorites listener
+            favUnsubscribe = db.collection('favorites').doc(userId)
+                .onSnapshot((doc) => {
+                    if (doc.exists) {
+                        favData = doc.data().items || {};
+                    } else {
+                        favData = {};
+                        db.collection('favorites').doc(userId).set({ items: {} }, { merge: true });
+                    }
+                    renderFavorites();
+                    // Also update product cards if on main
+                    if (location.hash === '#/main' || !location.hash) renderProducts();
+                }, (error) => {
+                    console.error('Favorites listener error:', error);
+                });
+        }
+
+        // ==================== CART OPERATIONS ====================
+        async function addToCart(productId) {
+            if (!currentUser) return;
+            const newQty = (cartData[productId] || 0) + 1;
+            await updateCartItem(productId, newQty);
+        }
+
+        async function removeFromCart(productId) {
+            if (!currentUser) return;
+            const newItems = { ...cartData };
+            delete newItems[productId];
+            await updateCartItems(newItems);
+        }
+
+        async function decrementCartItem(productId) {
+            if (!currentUser) return;
+            const currentQty = cartData[productId] || 0;
+            if (currentQty <= 1) {
+                await removeFromCart(productId);
+            } else {
+                await updateCartItem(productId, currentQty - 1);
+            }
+        }
+
+        async function incrementCartItem(productId) {
+            await addToCart(productId);
+        }
+
+        async function updateCartItem(productId, quantity) {
+            const newItems = { ...cartData, [productId]: quantity };
+            await updateCartItems(newItems);
+        }
+
+        async function updateCartItems(items) {
+            if (!currentUser) return;
+            try {
+                await db.collection('cart').doc(currentUser.uid).set({ items }, { merge: true });
+                // onSnapshot will update UI automatically
+            } catch (error) {
+                console.error('Update cart error:', error);
+            }
+        }
+
+        // ==================== FAVORITES OPERATIONS ====================
+        async function toggleFavorite(productId) {
+            if (!currentUser) return;
+            const isFav = favData[productId];
+            const newFav = { ...favData };
+            if (isFav) {
+                delete newFav[productId];
+            } else {
+                newFav[productId] = true;
+            }
+            try {
+                await db.collection('favorites').doc(currentUser.uid).set({ items: newFav }, { merge: true });
+            } catch (error) {
+                console.error('Update favorites error:', error);
+            }
+        }
+
+        // ==================== RENDER FUNCTIONS ====================
+        function renderProducts() {
+            const grid = document.getElementById('productsGrid');
+            grid.innerHTML = '';
+            products.forEach(product => {
+                const isFav = favData[product.id];
+                const card = document.createElement('div');
+                card.className = 'product-card';
+                card.innerHTML = `
+                    <div class="product-image">${product.icon}</div>
+                    <div class="product-info">
+                        <div class="product-name">${product.name}</div>
+                        <div class="product-rating">⭐ ${product.rating}</div>
+                        <div class="product-price">${product.price.toLocaleString('ru-RU')} ₽</div>
+                        <div class="product-actions">
+                            <button class="icon-btn favorite-btn ${isFav ? 'favorite-active' : ''}" data-product-id="${product.id}">
+                                ${isFav ? '❤️' : '🤍'}
+                            </button>
+                            <button class="icon-btn add-to-cart-btn" data-product-id="${product.id}">
+                                🛒
+                            </button>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+            // Attach event listeners
+            document.querySelectorAll('.add-to-cart-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    addToCart(btn.dataset.productId);
+                });
+            });
+            document.querySelectorAll('.favorite-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    toggleFavorite(btn.dataset.productId);
+                });
+            });
+        }
+
+        function renderCart() {
+            const list = document.getElementById('cartList');
+            const totalDiv = document.getElementById('cartTotal');
+            const totalPriceSpan = document.getElementById('totalPrice');
+            list.innerHTML = '';
+            const cartEntries = Object.entries(cartData);
+            if (cartEntries.length === 0) {
+                list.innerHTML = '<div class="empty-state">Корзина пуста</div>';
+                totalDiv.style.display = 'none';
+                return;
+            }
+            let total = 0;
+            cartEntries.forEach(([productId, qty]) => {
+                const product = products.find(p => p.id === productId);
+                if (!product) return;
+                const itemTotal = product.price * qty;
+                total += itemTotal;
+                const itemDiv = document.createElement('div');
+                itemDiv.className = 'list-item';
+                itemDiv.innerHTML = `
+                    <div class="list-item-image">${product.icon}</div>
+                    <div class="list-item-details">
+                        <div class="list-item-name">${product.name}</div>
+                        <div class="list-item-price">${product.price.toLocaleString('ru-RU')} ₽</div>
+                    </div>
+                    <div class="quantity-control">
+                        <button class="qty-btn dec-btn" data-product-id="${productId}">−</button>
+                        <span class="qty-value">${qty}</span>
+                        <button class="qty-btn inc-btn" data-product-id="${productId}">+</button>
+                    </div>
+                    <button class="remove-btn" data-product-id="${productId}">🗑️</button>
+                `;
+                list.appendChild(itemDiv);
+            });
+            totalPriceSpan.textContent = total.toLocaleString('ru-RU') + ' ₽';
+            totalDiv.style.display = 'flex';
+            // Attach listeners
+            document.querySelectorAll('.dec-btn').forEach(btn => {
+                btn.addEventListener('click', () => decrementCartItem(btn.dataset.productId));
+            });
+            document.querySelectorAll('.inc-btn').forEach(btn => {
+                btn.addEventListener('click', () => incrementCartItem(btn.dataset.productId));
+            });
+            document.querySelectorAll('.remove-btn').forEach(btn => {
+                btn.addEventListener('click', () => removeFromCart(btn.dataset.productId));
+            });
+        }
+
+        function renderFavorites() {
+            const list = document.getElementById('favoritesList');
+            list.innerHTML = '';
+            const favIds = Object.keys(favData);
+            if (favIds.length === 0) {
+                list.innerHTML = '<div class="empty-state">Нет избранных товаров</div>';
+                return;
+            }
+            favIds.forEach(productId => {
+                const product = products.find(p => p.id === productId);
+                if (!product) return;
+                const itemDiv = document.createElement('div');
+                itemDiv.className = 'list-item';
+                itemDiv.innerHTML = `
+                    <div class="list-item-image">${product.icon}</div>
+                    <div class="list-item-details">
+                        <div class="list-item-name">${product.name}</div>
+                        <div class="list-item-price">${product.price.toLocaleString('ru-RU')} ₽</div>
+                    </div>
+                    <button class="icon-btn favorite-btn favorite-active" data-product-id="${productId}">❤️</button>
+                    <button class="remove-btn" data-product-id="${productId}">🗑️</button>
+                `;
+                list.appendChild(itemDiv);
+            });
+            document.querySelectorAll('#favoritesList .favorite-btn').forEach(btn => {
+                btn.addEventListener('click', () => toggleFavorite(btn.dataset.productId));
+            });
+            document.querySelectorAll('#favoritesList .remove-btn').forEach(btn => {
+                btn.addEventListener('click', () => toggleFavorite(btn.dataset.productId));
+            });
+        }
+
+        // ==================== AUTH STATE OBSERVER ====================
+        auth.onAuthStateChanged((user) => {
+            currentUser = user;
+            if (user) {
+                // User signed in
+                setupFirestoreListeners(user.uid);
+                if (!location.hash || location.hash === '#/login') {
+                    location.hash = '#/main';
+                } else {
+                    handleRouting();
+                }
+            } else {
+                // User signed out
+                currentUser = null;
+                cartData = {};
+                favData = {};
+                if (cartUnsubscribe) cartUnsubscribe();
+                if (favUnsubscribe) favUnsubscribe();
+                location.hash = '#/login';
+                handleRouting();
+            }
+        });
+
+        // Initial routing
+        handleRouting();
+    </script>
+</body>
+</html>
